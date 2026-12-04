@@ -14,13 +14,11 @@ function initBot() {
 
   // Команда /start
   bot.start(async (ctx) => {
-    const welcomeText = `❄️ Доброе утро, солнышко!\n\n` +
-      `Собрал для тебя зимнюю страничку - там котики, снег и спокойная новогодняя музыка.\n\n` +
-      `Одевайся теплее, просыпайся потихоньку и хорошего тебе дня! 🎄💛`;
+    const welcomeText = `Доброе утро солнышко`;
 
     const keyboard = Markup.inlineKeyboard([
       [
-        Markup.button.webApp('❄️ Открыть', config.WEBAPP_URL)
+        Markup.button.webApp('Открыть', config.WEBAPP_URL)
       ],
       [
         Markup.button.url('Открыть в браузере (если не грузит)', config.WEBAPP_URL)

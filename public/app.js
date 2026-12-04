@@ -72,7 +72,6 @@
   }
 
   const nyDaysPill = $('#nyDaysPill');
-  const nyDaysStat = $('#nyDaysStat');
 
   function updateCountdownAndClock() {
     const d = new Date();
@@ -84,7 +83,6 @@
     const isEarlyJan = d.getMonth() === 0 && d.getDate() <= 7;
     if (isEarlyJan) {
       if (nyDaysPill) nyDaysPill.textContent = `с новым ${d.getFullYear()} годом`;
-      if (nyDaysStat) nyDaysStat.textContent = '00';
       return;
     }
 
@@ -97,9 +95,6 @@
       nyDaysPill.textContent = days > 0
         ? `до нового года ${days} дн ${pad(hours)} ч`
         : `до нового года ${hours} ч`;
-    }
-    if (nyDaysStat) {
-      nyDaysStat.textContent = pad(days);
     }
   }
   updateCountdownAndClock();
@@ -218,7 +213,7 @@
     {
       id: 'snowfall',
       src: 'snowfall.mp3',
-      short: '01 • Snowfall',
+      short: 'Snowfall',
       title: 'Snowfall',
       artist: 'oneheart, reidenshi',
       durHint: '02:03'
@@ -226,7 +221,7 @@
     {
       id: 'newyear',
       src: 'new-year-cozy.mp3',
-      short: '02 • Beautiful Tree',
+      short: 'Beautiful Tree',
       title: 'Beautiful Tree',
       artist: 'ThinkChill',
       durHint: '01:50'
@@ -234,7 +229,7 @@
     {
       id: 'midvinter',
       src: 'winter-morning.mp3',
-      short: '03 • Midvinter',
+      short: 'Midvinter',
       title: 'Midvinter',
       artist: 'Scott Buckley',
       durHint: '04:34'
@@ -242,7 +237,7 @@
     {
       id: 'winterdays',
       src: 'december-snow.mp3',
-      short: '04 • Winter Days',
+      short: 'Winter Days',
       title: 'Winter Days',
       artist: 'FSM Team',
       durHint: '03:12'
@@ -250,7 +245,7 @@
     {
       id: 'reverie',
       src: 'reverie.mp3',
-      short: '05 • Reverie',
+      short: 'Reverie',
       title: 'Reverie',
       artist: 'Scott Buckley',
       durHint: '03:44'
@@ -258,15 +253,12 @@
     {
       id: 'stardome',
       src: 'stardome.mp3',
-      short: '06 • Stardome',
+      short: 'Stardome',
       title: 'Stardome',
       artist: 'oneheart, antent, dean korso',
       durHint: '03:39'
     }
   ];
-
-  const trackCountStat = $('#trackCountStat');
-  if (trackCountStat) trackCountStat.textContent = pad(PLAYLIST.length);
 
   const music = $('#bgMusic');
   const navPlayer = $('#navPlayer');
@@ -452,17 +444,6 @@
       music.currentTime = ratio * music.duration;
     });
   }
-
-  $$('.layer-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      haptic('light');
-      const preset = chip.dataset.layer || 'off';
-      $$('.layer-chip').forEach((c) => c.classList.toggle('is-active', c === chip));
-      if (window.MorningAudio) {
-        window.MorningAudio.play(preset);
-      }
-    });
-  });
 
   function drawSpectrum(t) {
     if (spectrumCtx && spectrumCv) {
@@ -651,7 +632,7 @@
   });
 
   // ----------------------------------------------------------
-  // 9. Галерея (8 картинок целиком без обрезки)
+  // 9. Галерея (картинки целиком без обрезки и без нумерации)
   // ----------------------------------------------------------
   const PICS = Array.from({ length: 8 }, (_, i) => `photo/${i + 1}.jpg`);
 
@@ -681,15 +662,10 @@
       fig.style.setProperty('--d', `${(i % 4) * 0.07}s`);
 
       fig.innerHTML = `
-        <div class="pic-frame" tabindex="0" role="button" aria-label="Картинка ${pad(i + 1)}">
+        <div class="pic-frame" tabindex="0" role="button" aria-label="Открыть картинку">
           <img class="pic-bg" src="${src}" alt="" aria-hidden="true" loading="lazy" decoding="async">
-          <img class="pic-img" src="${src}" alt="Картинка ${pad(i + 1)}" loading="lazy" decoding="async">
+          <img class="pic-img" src="${src}" alt="Картинка" loading="lazy" decoding="async">
         </div>
-        <figcaption class="pic-caption">
-          <span class="pic-num">${pad(i + 1)}</span>
-          <span class="pic-line"></span>
-          <span class="pic-of">/ ${pad(PICS.length)}</span>
-        </figcaption>
       `;
 
       const frame = $('.pic-frame', fig);
@@ -725,7 +701,6 @@
   // Просмотр картинки
   const lb = $('#lb');
   const lbImg = $('#lbImg');
-  const lbCount = $('#lbCount');
   let lbIndex = 0;
 
   function showLb(i) {
@@ -736,11 +711,10 @@
     const pre = new Image();
     pre.onload = pre.onerror = () => {
       lbImg.src = src;
-      lbImg.alt = `Картинка ${pad(lbIndex + 1)}`;
+      lbImg.alt = 'Картинка';
       requestAnimationFrame(() => lbImg.classList.remove('is-switching'));
     };
     pre.src = src;
-    if (lbCount) lbCount.textContent = `${pad(lbIndex + 1)} / ${pad(PICS.length)}`;
   }
 
   function openLb(i) {
