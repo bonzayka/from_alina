@@ -1,5 +1,5 @@
 // ============================================================
-// Доброе утро | логика страницы
+// Доброе утро | Новогодняя сцена (WebGL огни + 3D снег + плеер)
 // Правило: только обычные дефисы (-), без длинных тире.
 // ============================================================
 
@@ -18,12 +18,19 @@
   // 1. Telegram WebApp
   // ----------------------------------------------------------
   const tg = window.Telegram && window.Telegram.WebApp;
+  function syncTelegramTheme(hex) {
+    if (!tg) return;
+    try {
+      if (tg.setHeaderColor) tg.setHeaderColor(hex);
+      if (tg.setBackgroundColor) tg.setBackgroundColor(hex);
+    } catch (e) { /* вне Telegram не критично */ }
+  }
+
   if (tg) {
     try {
       tg.ready();
       tg.expand();
-      if (tg.setHeaderColor) tg.setHeaderColor('#150a13');
-      if (tg.setBackgroundColor) tg.setBackgroundColor('#150a13');
+      syncTelegramTheme('#07050c');
     } catch (e) { /* вне Telegram не критично */ }
   }
 
@@ -52,58 +59,80 @@
   }
 
   // ----------------------------------------------------------
-  // 3. Дата, часы и переключатель света
+  // 3. Дата, часы, отсчёт до Нового года и переключатель света
   // ----------------------------------------------------------
   const now = new Date();
   const hour = now.getHours();
   const partOfDay = hour < 5 || hour >= 22 ? 'ночь' : hour >= 18 ? 'вечер' : hour >= 12 ? 'день' : 'утро';
+
   const introDate = $('#introDate');
   if (introDate) {
     const dateStr = now.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     introDate.textContent = `${dateStr} • ${partOfDay}`;
   }
 
-  const issueNo = $('#issueNo');
-  if (issueNo) {
-    const start = new Date(now.getFullYear(), 0, 0);
-    issueNo.textContent = pad(Math.floor((now - start) / 86400000), 3);
-  }
+  const nyDaysPill = $('#nyDaysPill');
+  const nyDaysStat = $('#nyDaysStat');
 
-  const heroTime = $('#heroTime');
-  function tickClock() {
-    if (!heroTime) return;
+  function updateCountdownAndClock() {
     const d = new Date();
-    heroTime.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-  tickClock();
-  setInterval(tickClock, 15000);
+    const heroTime = $('#heroTime');
+    if (heroTime) {
+      heroTime.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
 
-  let isSunlitMood = false;
+    const isEarlyJan = d.getMonth() === 0 && d.getDate() <= 7;
+    if (isEarlyJan) {
+      if (nyDaysPill) nyDaysPill.textContent = `с новым ${d.getFullYear()} годом`;
+      if (nyDaysStat) nyDaysStat.textContent = '00';
+      return;
+    }
+
+    const nextNY = new Date(d.getFullYear() + 1, 0, 1, 0, 0, 0);
+    const diff = Math.max(0, nextNY - d);
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff % 86400000) / 3600000);
+
+    if (nyDaysPill) {
+      nyDaysPill.textContent = days > 0
+        ? `до нового года ${days} дн ${pad(hours)} ч`
+        : `до нового года ${hours} ч`;
+    }
+    if (nyDaysStat) {
+      nyDaysStat.textContent = pad(days);
+    }
+  }
+  updateCountdownAndClock();
+  setInterval(updateCountdownAndClock, 15000);
+
+  let isGarlandMood = false;
   const moodToggle = $('#moodToggle');
   const moodLabel = $('#moodLabel');
   if (moodToggle) {
     moodToggle.addEventListener('click', () => {
       haptic('light');
-      isSunlitMood = !isSunlitMood;
-      if (isSunlitMood) {
-        root.setAttribute('data-mood', 'sunlit');
-        if (moodLabel) moodLabel.textContent = 'Тёплый свет';
+      isGarlandMood = !isGarlandMood;
+      if (isGarlandMood) {
+        root.setAttribute('data-mood', 'garland');
+        if (moodLabel) moodLabel.textContent = 'Гирлянда';
+        syncTelegramTheme('#11090d');
       } else {
         root.removeAttribute('data-mood');
-        if (moodLabel) moodLabel.textContent = 'Розовый свет';
+        if (moodLabel) moodLabel.textContent = 'Зимняя ночь';
+        syncTelegramTheme('#07050c');
       }
     });
   }
 
   // ----------------------------------------------------------
-  // 4. Плавный скролл Lenis + GSAP
+  // 4. Плавный скролл Lenis + GSAP + Магнитные кнопки
   // ----------------------------------------------------------
   let lenis = null;
 
   function initSmoothMotion() {
     if (reduceMotion || lenis) return;
 
-    if (window.Lenis) {
+    if (typeof window.Lenis === 'function') {
       try {
         lenis = new window.Lenis({
           duration: 1.18,
@@ -136,10 +165,10 @@
         const id = link.getAttribute('href');
         if (!id || id === '#') return;
         const target = $(id);
-        if (target && lenis) {
-          e.preventDefault();
-          lenis.scrollTo(target, { offset: -24 });
-        }
+        if (!target) return;
+        e.preventDefault();
+        if (lenis) lenis.scrollTo(target, { offset: -24 });
+        else target.scrollIntoView({ behavior: 'smooth' });
       });
     });
   }
@@ -183,58 +212,61 @@
   }
 
   // ----------------------------------------------------------
-  // 5. Плеер и визуализатор спектра
+  // 5. Новогодний и зимний плейлист + FFT-визуализатор
   // ----------------------------------------------------------
   const PLAYLIST = [
     {
-      id: 'eternity',
-      src: 'eternity.mp3',
-      short: '01 • Eternity',
-      title: 'Eternity',
-      artist: 'Stellardrone',
-      durHint: '03:33'
-    },
-    {
-      id: 'reverie',
-      src: 'reverie.mp3',
-      short: '02 • Reverie',
-      title: 'Reverie',
-      artist: 'Scott Buckley',
-      durHint: '03:43'
-    },
-    {
-      id: 'stardome',
-      src: 'stardome.mp3',
-      short: '03 • Stardome',
-      title: 'Stardome',
-      artist: 'oneheart, antent, dean korso',
-      durHint: '03:38'
-    },
-    {
       id: 'snowfall',
       src: 'snowfall.mp3',
-      short: '04 • Snowfall',
+      short: '01 • Snowfall',
       title: 'Snowfall',
       artist: 'oneheart, reidenshi',
       durHint: '02:03'
     },
     {
-      id: 'apathy',
-      src: 'oneheart.mp3',
-      short: '05 • Apathy',
-      title: 'Apathy',
-      artist: 'oneheart',
-      durHint: '02:23'
+      id: 'newyear',
+      src: 'new-year-cozy.mp3',
+      short: '02 • Beautiful Tree',
+      title: 'Beautiful Tree',
+      artist: 'ThinkChill',
+      durHint: '01:50'
     },
     {
-      id: 'horizon',
-      src: 'morning-ambient.mp3',
-      short: '06 • Horizon',
-      title: 'Horizon',
-      artist: 'StimiBeats',
-      durHint: '04:55'
+      id: 'midvinter',
+      src: 'winter-morning.mp3',
+      short: '03 • Midvinter',
+      title: 'Midvinter',
+      artist: 'Scott Buckley',
+      durHint: '04:34'
+    },
+    {
+      id: 'winterdays',
+      src: 'december-snow.mp3',
+      short: '04 • Winter Days',
+      title: 'Winter Days',
+      artist: 'FSM Team',
+      durHint: '03:12'
+    },
+    {
+      id: 'reverie',
+      src: 'reverie.mp3',
+      short: '05 • Reverie',
+      title: 'Reverie',
+      artist: 'Scott Buckley',
+      durHint: '03:44'
+    },
+    {
+      id: 'stardome',
+      src: 'stardome.mp3',
+      short: '06 • Stardome',
+      title: 'Stardome',
+      artist: 'oneheart, antent, dean korso',
+      durHint: '03:39'
     }
   ];
+
+  const trackCountStat = $('#trackCountStat');
+  if (trackCountStat) trackCountStat.textContent = pad(PLAYLIST.length);
 
   const music = $('#bgMusic');
   const navPlayer = $('#navPlayer');
@@ -466,8 +498,8 @@
         const y = (h - bh) / 2;
 
         const grad = spectrumCtx.createLinearGradient(0, y, 0, y + bh);
-        grad.addColorStop(0, isSunlitMood ? 'rgba(253, 230, 138, 0.92)' : 'rgba(249, 168, 212, 0.92)');
-        grad.addColorStop(1, isSunlitMood ? 'rgba(251, 113, 133, 0.55)' : 'rgba(253, 230, 138, 0.55)');
+        grad.addColorStop(0, isGarlandMood ? 'rgba(253, 230, 138, 0.94)' : 'rgba(186, 230, 253, 0.92)');
+        grad.addColorStop(1, isGarlandMood ? 'rgba(249, 168, 212, 0.62)' : 'rgba(249, 168, 212, 0.68)');
 
         spectrumCtx.fillStyle = grad;
         spectrumCtx.beginPath();
@@ -488,6 +520,16 @@
 
   function startReveals() {
     const els = $$('.reveal, main .lines');
+    const revealVisible = () => {
+      const vh = window.innerHeight || 900;
+      els.forEach((el) => {
+        if (el.classList.contains('in')) return;
+        const r = el.getBoundingClientRect();
+        if (r.top < vh * 1.08) el.classList.add('in');
+      });
+    };
+    revealVisible();
+
     if (!('IntersectionObserver' in window)) {
       els.forEach((el) => el.classList.add('in'));
       return;
@@ -499,11 +541,14 @@
           io.unobserve(en.target);
         }
       });
-    }, { threshold: 0.1, rootMargin: '0px 0px -5% 0px' });
-    els.forEach((el) => io.observe(el));
+    }, { threshold: 0.05, rootMargin: '0px 0px 60px 0px' });
+    els.forEach((el) => {
+      if (!el.classList.contains('in')) io.observe(el);
+    });
+    window.addEventListener('scroll', revealVisible, { passive: true });
   }
 
-  function enterMorningPortal() {
+  function enterWinterMorning() {
     if (body.classList.contains('is-ready')) return;
     haptic('medium');
 
@@ -518,14 +563,15 @@
     body.classList.add('is-ready');
 
     initSmoothMotion();
-    spawnPetalBurst(window.innerWidth / 2, window.innerHeight * 0.42, 36);
-    setTimeout(startReveals, 200);
+    startReveals();
+    spawnSnowBurst(window.innerWidth / 2, window.innerHeight * 0.42, 40);
   }
 
   const introBtn = $('#introBtn');
-  if (introBtn) introBtn.addEventListener('click', enterMorningPortal);
+  if (introBtn) introBtn.addEventListener('click', enterWinterMorning);
   if (new URLSearchParams(window.location.search).get('open') === '1') {
-    setTimeout(enterMorningPortal, 120);
+    if (intro) intro.style.transition = 'none';
+    enterWinterMorning();
   }
 
   // ----------------------------------------------------------
@@ -573,7 +619,7 @@
   }
 
   // ----------------------------------------------------------
-  // 8. План минимум на утро
+  // 8. Утренние дела
   // ----------------------------------------------------------
   const ritualItems = $$('.ritual-item');
   const ritualCount = $('#ritualCount');
@@ -585,8 +631,8 @@
     if (done === ritualItems.length && !completedCelebrated) {
       completedCelebrated = true;
       haptic('success');
-      spawnPetalBurst(window.innerWidth / 2, window.innerHeight / 2, 55);
-      toast('План выполнен, ты умничка 💛');
+      spawnSnowBurst(window.innerWidth / 2, window.innerHeight / 2, 55);
+      toast('Всё готово, хорошего дня 🎄');
     } else if (done < ritualItems.length) {
       completedCelebrated = false;
     }
@@ -598,14 +644,14 @@
       btn.classList.toggle('is-done');
       if (btn.classList.contains('is-done')) {
         const r = btn.getBoundingClientRect();
-        spawnPetalBurst(e.clientX || (r.left + 24), e.clientY || (r.top + 20), 12);
+        spawnSnowBurst(e.clientX || (r.left + 24), e.clientY || (r.top + 20), 14);
       }
       updateRituals();
     });
   });
 
   // ----------------------------------------------------------
-  // 9. Галерея (8 картинок без лишних подписей)
+  // 9. Галерея (8 картинок целиком без обрезки)
   // ----------------------------------------------------------
   const PICS = Array.from({ length: 8 }, (_, i) => `photo/${i + 1}.jpg`);
 
@@ -749,10 +795,10 @@
   }
 
   // ----------------------------------------------------------
-  // 10. WebGL шейдер утренних лучей
+  // 10. WebGL шейдер: зимнее сияние + боке огней гирлянды
   // ----------------------------------------------------------
-  function initDawnShader() {
-    const canvas = $('#dawnShader');
+  function initWinterShader() {
+    const canvas = $('#winterShader');
     if (!canvas || reduceMotion) return;
     const gl = canvas.getContext('webgl', { alpha: true, antialias: false, powerPreference: 'low-power' });
     if (!gl) return;
@@ -770,7 +816,7 @@
       uniform vec2 u_resolution;
       uniform vec2 u_mouse;
       uniform float u_audio;
-      uniform float u_sunlit;
+      uniform float u_garland;
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -787,27 +833,51 @@
         );
       }
 
+      float bokeh(vec2 uv, vec2 pos, float radius, float blur) {
+        float d = length(uv - pos);
+        return smoothstep(radius + blur, radius - blur, d);
+      }
+
       void main() {
         vec2 uv = gl_FragCoord.xy / u_resolution.xy;
-        float t = u_time * 0.18;
+        vec2 aspectUv = vec2((uv.x - 0.5) * (u_resolution.x / max(1.0, u_resolution.y)), uv.y - 0.5);
+        float t = u_time * 0.22;
 
-        vec2 rayCoord = vec2(uv.x * 2.6 - uv.y * 1.1 + (u_mouse.x - 0.5) * 0.25, t * 0.5);
-        float rays = noise(rayCoord * 2.4) * 0.65 + noise(rayCoord * 5.2 - t) * 0.35;
-        float topMask = smoothstep(0.05, 0.98, uv.y);
-        float sunGlow = pow(max(0.0, 1.0 - length(uv - vec2(0.32 + (u_mouse.x - 0.5) * 0.12, 0.92))), 2.2);
-        float mist = noise(uv * 3.0 + vec2(t * 0.4, -t * 0.25));
+        // Мягкое зимнее сияние в верхней части неба
+        float ribbon = noise(vec2(uv.x * 2.4 + t * 0.35, uv.y * 1.4 - t * 0.15));
+        float aurora = smoothstep(0.32, 0.92, ribbon) * smoothstep(0.18, 0.95, uv.y) * 0.24;
 
-        vec3 roseDawn = vec3(0.96, 0.54, 0.74);
-        vec3 goldSun  = vec3(1.00, 0.84, 0.56);
-        vec3 warmCoral = vec3(0.98, 0.62, 0.52);
+        vec3 frostCol = vec3(0.58, 0.84, 0.98);
+        vec3 sakuraCol = vec3(0.96, 0.55, 0.76);
+        vec3 goldCol = vec3(1.00, 0.82, 0.48);
 
-        vec3 tintA = mix(roseDawn, goldSun, u_sunlit * 0.65);
-        vec3 tintB = mix(goldSun, warmCoral, u_sunlit * 0.5);
+        vec3 skyTint = mix(mix(frostCol, sakuraCol, uv.x * 0.7 + 0.15), goldCol, u_garland * 0.55);
+        vec3 col = skyTint * aurora * (1.0 + u_audio * 0.4);
 
-        float intensity = (rays * topMask * 0.32 + sunGlow * 0.42 + mist * 0.10) * (1.0 + u_audio * 0.45);
-        vec3 col = mix(tintA, tintB, smoothstep(0.2, 0.85, uv.y + mist * 0.2)) * intensity;
+        // Тёплые размытые огни гирлянды (боке)
+        vec2 parallax = (u_mouse - 0.5) * 0.09;
+        for (int i = 0; i < 8; i++) {
+          float fi = float(i);
+          float h1 = hash(vec2(fi, 1.37));
+          float h2 = hash(vec2(fi, 4.91));
+          vec2 center = vec2(
+            (h1 - 0.5) * 1.6 + sin(t * (0.4 + h2 * 0.3) + fi) * 0.12,
+            (h2 - 0.5) * 0.95 + cos(t * (0.35 + h1 * 0.25) + fi * 1.7) * 0.08
+          ) - parallax * (0.5 + h1);
 
-        gl_FragColor = vec4(col, clamp(intensity, 0.0, 0.75));
+          float pulse = 0.55 + 0.45 * sin(t * 2.4 + fi * 2.1);
+          float rad = 0.05 + h1 * 0.09;
+          float b = bokeh(aspectUv, center, rad, rad * 0.85) * pulse;
+
+          vec3 orbCol = (mod(fi, 3.0) < 1.0)
+            ? goldCol
+            : ((mod(fi, 3.0) < 2.0) ? sakuraCol : frostCol);
+
+          float boost = mix(0.14, 0.28, u_garland) * (1.0 + u_audio * 0.6);
+          col += orbCol * b * boost;
+        }
+
+        gl_FragColor = vec4(col, clamp(length(col), 0.0, 0.78));
       }
     `;
 
@@ -846,16 +916,18 @@
     const uRes = gl.getUniformLocation(prog, 'u_resolution');
     const uMouse = gl.getUniformLocation(prog, 'u_mouse');
     const uAudio = gl.getUniformLocation(prog, 'u_audio');
-    const uSunlit = gl.getUniformLocation(prog, 'u_sunlit');
+    const uGarland = gl.getUniformLocation(prog, 'u_garland');
 
     let mx = 0.5;
-    let my = 0.7;
-    let curSunlit = 0;
+    let my = 0.6;
+    let curGarland = 0;
 
     window.addEventListener('pointermove', (e) => {
       mx = e.clientX / Math.max(1, window.innerWidth);
       my = 1.0 - e.clientY / Math.max(1, window.innerHeight);
     }, { passive: true });
+
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), false);
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
@@ -875,130 +947,146 @@
       requestAnimationFrame(render);
       if (document.hidden) return;
       const elapsed = (performance.now() - t0) * 0.001;
-      curSunlit += ((isSunlitMood ? 1 : 0) - curSunlit) * 0.04;
+      curGarland += ((isGarlandMood ? 1 : 0) - curGarland) * 0.04;
 
       gl.uniform1f(uTime, elapsed);
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform2f(uMouse, mx, my);
       gl.uniform1f(uAudio, audioEnergy);
-      gl.uniform1f(uSunlit, curSunlit);
+      gl.uniform1f(uGarland, curGarland);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
     requestAnimationFrame(render);
   }
-  initDawnShader();
+  initWinterShader();
 
   // ----------------------------------------------------------
-  // 11. Лепестки и солнечные искры
+  // 11. 3-слойный снегопад и новогодние искры
   // ----------------------------------------------------------
-  const pCv = $('#petalsCanvas');
-  const pCtx = pCv ? pCv.getContext('2d') : null;
-  let PW = 0;
-  let PH = 0;
-  const ambientPetals = [];
+  const sCv = $('#snowCanvas');
+  const sCtx = sCv ? sCv.getContext('2d') : null;
+  let SW = 0;
+  let SH = 0;
+  const snowflakes = [];
   const burstParticles = [];
   let windX = 0;
   let lastPX = null;
 
   window.addEventListener('pointermove', (e) => {
     if (lastPX !== null) {
-      windX = Math.max(-2.4, Math.min(2.4, windX + (e.clientX - lastPX) * 0.015));
+      windX = Math.max(-2.6, Math.min(2.6, windX + (e.clientX - lastPX) * 0.016));
     }
     lastPX = e.clientX;
   }, { passive: true });
 
-  function resizePetals() {
-    if (!pCtx || !pCv) return;
+  function resizeSnow() {
+    if (!sCtx || !sCv) return;
     const dpr = Math.min(1.75, window.devicePixelRatio || 1);
-    PW = window.innerWidth;
-    PH = window.innerHeight;
-    pCv.width = Math.round(PW * dpr);
-    pCv.height = Math.round(PH * dpr);
-    pCv.style.width = `${PW}px`;
-    pCv.style.height = `${PH}px`;
-    pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    SW = window.innerWidth;
+    SH = window.innerHeight;
+    sCv.width = Math.round(SW * dpr);
+    sCv.height = Math.round(SH * dpr);
+    sCv.style.width = `${SW}px`;
+    sCv.style.height = `${SH}px`;
+    sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ambientPetals.length = 0;
+    snowflakes.length = 0;
     if (reduceMotion) return;
-    const count = Math.round(Math.min(44, Math.max(18, (PW * PH) / 36000)));
+    const count = Math.round(Math.min(82, Math.max(36, (SW * SH) / 18000)));
     for (let i = 0; i < count; i++) {
-      ambientPetals.push({
-        x: Math.random() * PW,
-        y: Math.random() * PH,
-        size: 4.5 + Math.random() * 6.5,
-        vy: 0.38 + Math.random() * 0.65,
-        vx: -0.25 + Math.random() * 0.5,
-        rot: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 0.022,
+      const layer = Math.random();
+      const isStar = layer > 0.45 && layer < 0.72 && Math.random() < 0.35;
+      snowflakes.push({
+        x: Math.random() * SW,
+        y: Math.random() * SH,
+        r: layer < 0.45 ? (1.0 + Math.random() * 1.1) : layer < 0.85 ? (2.1 + Math.random() * 1.6) : (4.0 + Math.random() * 2.8),
+        vy: 0.42 + layer * 0.95,
+        vx: (Math.random() - 0.5) * 0.28,
         sway: Math.random() * Math.PI * 2,
-        isMote: Math.random() < 0.42,
-        alpha: 0.32 + Math.random() * 0.45
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 0.018,
+        layer,
+        isStar,
+        alpha: layer < 0.85 ? (0.35 + Math.random() * 0.45) : (0.12 + Math.random() * 0.16),
+        warm: Math.random() < 0.18
       });
     }
   }
 
-  function spawnPetalBurst(x, y, count = 48) {
-    if (!pCtx || reduceMotion) return;
+  function spawnSnowBurst(x, y, count = 52) {
+    if (!sCtx || reduceMotion) return;
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const speed = 1.4 + Math.random() * 6.2;
+      const speed = 1.5 + Math.random() * 6.4;
       burstParticles.push({
         x,
         y,
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 2.2,
-        size: 4 + Math.random() * 6.5,
-        rot: Math.random() * Math.PI * 2,
-        vRot: (Math.random() - 0.5) * 0.09,
+        vy: Math.sin(angle) * speed - 2.3,
+        r: 1.8 + Math.random() * 3.2,
         life: 1,
-        decay: 0.008 + Math.random() * 0.011,
-        isGold: Math.random() < 0.45
+        decay: 0.008 + Math.random() * 0.012,
+        kind: Math.random() < 0.42 ? 'gold' : (Math.random() < 0.5 ? 'rose' : 'ice')
       });
     }
   }
 
-  function drawPetalShape(ctx, x, y, size, rot, color, alpha) {
+  function drawStarFlake(ctx, x, y, r, rot, alpha) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rot);
-    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(0, -size);
-    ctx.bezierCurveTo(size * 0.85, -size * 0.55, size * 0.75, size * 0.65, 0, size);
-    ctx.bezierCurveTo(-size * 0.75, size * 0.65, -size * 0.85, -size * 0.55, 0, -size);
-    ctx.fill();
+    ctx.strokeStyle = `rgba(224, 242, 254, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3;
+      const dx = Math.cos(a) * r;
+      const dy = Math.sin(a) * r;
+      ctx.beginPath();
+      ctx.moveTo(-dx, -dy);
+      ctx.lineTo(dx, dy);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  function animatePetals(t) {
-    if (!pCtx) return;
+  function animateSnow(t) {
+    if (!sCtx) return;
     if (!document.hidden) {
-      pCtx.clearRect(0, 0, PW, PH);
+      sCtx.clearRect(0, 0, SW, SH);
       windX *= 0.96;
 
-      for (const p of ambientPetals) {
-        p.sway += 0.016;
-        p.x += p.vx + Math.sin(p.sway) * 0.42 + windX * 0.45;
-        p.y += p.vy;
-        p.rot += p.vRot;
+      for (const f of snowflakes) {
+        f.sway += 0.015;
+        f.x += f.vx + Math.sin(f.sway) * (0.28 + f.layer * 0.35) + windX * (0.35 + f.layer * 0.55);
+        f.y += f.vy;
+        f.rot += f.vRot;
 
-        if (p.y > PH + 20) {
-          p.y = -18;
-          p.x = Math.random() * PW;
+        if (f.y > SH + 16) {
+          f.y = -14;
+          f.x = Math.random() * SW;
         }
-        if (p.x > PW + 20) p.x = -18;
-        if (p.x < -20) p.x = PW + 18;
+        if (f.x > SW + 16) f.x = -14;
+        if (f.x < -16) f.x = SW + 14;
 
-        if (p.isMote) {
-          const pulse = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 0.002 + p.sway));
-          pCtx.fillStyle = `rgba(253, 230, 138, ${(p.alpha * pulse).toFixed(3)})`;
-          pCtx.beginPath();
-          pCtx.arc(p.x, p.y, p.size * 0.26, 0, Math.PI * 2);
-          pCtx.fill();
+        if (f.isStar) {
+          drawStarFlake(sCtx, f.x, f.y, f.r * 1.4, f.rot, f.alpha);
+        } else if (f.layer >= 0.85) {
+          const g = sCtx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+          const rgb = f.warm ? '253,230,138' : '224,242,254';
+          g.addColorStop(0, `rgba(${rgb},${f.alpha.toFixed(3)})`);
+          g.addColorStop(1, `rgba(${rgb},0)`);
+          sCtx.fillStyle = g;
+          sCtx.beginPath();
+          sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          sCtx.fill();
         } else {
-          const col = isSunlitMood ? '#fed7aa' : '#fbcfe8';
-          drawPetalShape(pCtx, p.x, p.y, p.size, p.rot, col, p.alpha);
+          const twinkle = 0.72 + 0.28 * Math.sin(t * 0.002 + f.sway);
+          const rgb = f.warm ? '253,230,138' : '240,249,255';
+          sCtx.fillStyle = `rgba(${rgb},${(f.alpha * twinkle).toFixed(3)})`;
+          sCtx.beginPath();
+          sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          sCtx.fill();
         }
       }
 
@@ -1008,60 +1096,71 @@
         b.y += b.vy;
         b.vx *= 0.985;
         b.vy = b.vy * 0.985 + 0.065;
-        b.rot += b.vRot;
         b.life -= b.decay;
         if (b.life <= 0) {
           burstParticles.splice(i, 1);
           continue;
         }
-        if (b.isGold) {
-          pCtx.fillStyle = `rgba(253, 230, 138, ${b.life.toFixed(3)})`;
-          pCtx.beginPath();
-          pCtx.arc(b.x, b.y, b.size * 0.36, 0, Math.PI * 2);
-          pCtx.fill();
-        } else {
-          drawPetalShape(pCtx, b.x, b.y, b.size, b.rot, '#f9a8d4', b.life);
-        }
+        const rgb = b.kind === 'gold' ? '253,230,138' : b.kind === 'rose' ? '249,168,212' : '224,242,254';
+        sCtx.fillStyle = `rgba(${rgb},${b.life.toFixed(3)})`;
+        sCtx.beginPath();
+        sCtx.arc(b.x, b.y, b.r * (0.45 + b.life * 0.55), 0, Math.PI * 2);
+        sCtx.fill();
       }
     }
-    requestAnimationFrame(animatePetals);
+    requestAnimationFrame(animateSnow);
   }
 
-  window.addEventListener('resize', resizePetals);
-  resizePetals();
-  requestAnimationFrame(animatePetals);
+  window.addEventListener('resize', resizeSnow);
+  resizeSnow();
+  requestAnimationFrame(animateSnow);
 
   // ----------------------------------------------------------
-  // 12. Финал
+  // 12. Финал и Снежный Шар
   // ----------------------------------------------------------
   const MESSAGES = [
-    'Доброе утро, моя хорошая ☀️',
-    'Не забудь нормально позавтракать ☕',
-    'Ты у меня большая умничка 💛',
-    'Обнимаю крепко-крепко 🌸',
-    'Хорошего тебе дня, я рядом ✨'
+    'Снег пошёл ❄️',
+    'Одевайся теплее сегодня, ладно?',
+    'Съешь мандаринку за меня 🍊',
+    'Ты у меня умничка, всё получится',
+    'Обнимаю крепко-крепко 💛'
   ];
   let msgIdx = 0;
 
+  const snowGlobe = $('#snowGlobe');
   const sunKissBtn = $('#sunKissBtn');
   const sunHint = $('#sunHint');
+
+  function triggerWinterCelebration(originEl, x, y) {
+    haptic('success');
+    const r = originEl.getBoundingClientRect();
+    const cx = x || (r.left + r.width / 2);
+    const cy = y || (r.top + r.height / 2);
+
+    spawnSnowBurst(cx, cy, 85);
+    setTimeout(() => spawnSnowBurst(SW * 0.25, SH * 0.35, 32), 180);
+    setTimeout(() => spawnSnowBurst(SW * 0.75, SH * 0.35, 32), 340);
+
+    if (snowGlobe) {
+      snowGlobe.classList.remove('is-shaken');
+      void snowGlobe.offsetWidth;
+      snowGlobe.classList.add('is-shaken');
+      setTimeout(() => snowGlobe.classList.remove('is-shaken'), 700);
+    }
+
+    toast(MESSAGES[msgIdx % MESSAGES.length]);
+    msgIdx++;
+
+    if (sunHint) {
+      sunHint.textContent = 'ловит снежинки и летит к тебе';
+      sunHint.classList.add('is-done');
+    }
+  }
+
   if (sunKissBtn) {
-    sunKissBtn.addEventListener('click', (e) => {
-      haptic('success');
-      const r = sunKissBtn.getBoundingClientRect();
-      const cx = e.clientX || (r.left + r.width / 2);
-      const cy = e.clientY || (r.top + r.height / 2);
-      spawnPetalBurst(cx, cy, 80);
-      setTimeout(() => spawnPetalBurst(PW * 0.25, PH * 0.35, 32), 180);
-      setTimeout(() => spawnPetalBurst(PW * 0.75, PH * 0.35, 32), 340);
-
-      toast(MESSAGES[msgIdx % MESSAGES.length]);
-      msgIdx++;
-
-      if (sunHint) {
-        sunHint.textContent = 'летит прямо к тебе';
-        sunHint.classList.add('is-done');
-      }
-    });
+    sunKissBtn.addEventListener('click', (e) => triggerWinterCelebration(sunKissBtn, e.clientX, e.clientY));
+  }
+  if (snowGlobe) {
+    snowGlobe.addEventListener('click', (e) => triggerWinterCelebration(snowGlobe, e.clientX, e.clientY));
   }
 })();

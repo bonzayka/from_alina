@@ -14,13 +14,16 @@ function initBot() {
 
   // Команда /start
   bot.start(async (ctx) => {
-    const welcomeText = `☀️ Доброе утро, солнышко!\n\n` +
-      `Сделал для тебя страничку на утро - там немного картинок для настроения и спокойная музыка.\n\n` +
-      `Просыпайся потихоньку, хорошего тебе дня! 💛`;
+    const welcomeText = `❄️ Доброе утро, солнышко!\n\n` +
+      `Собрал для тебя зимнюю страничку - там котики, снег и спокойная новогодняя музыка.\n\n` +
+      `Одевайся теплее, просыпайся потихоньку и хорошего тебе дня! 🎄💛`;
 
     const keyboard = Markup.inlineKeyboard([
       [
-        Markup.button.webApp('☀️ Открыть', config.WEBAPP_URL)
+        Markup.button.webApp('❄️ Открыть', config.WEBAPP_URL)
+      ],
+      [
+        Markup.button.url('Открыть в браузере (если не грузит)', config.WEBAPP_URL)
       ]
     ]);
 
@@ -32,27 +35,27 @@ function initBot() {
     const randomIndex = Math.floor(Math.random() * WISHES.length);
     const wish = WISHES[randomIndex];
 
-    const messageText = `☀️ *${wish.title}*\n\n${wish.text}`;
+    const messageText = `❄️ *${wish.title}*\n\n${wish.text}`;
 
     const keyboard = Markup.inlineKeyboard([
       [
         Markup.button.callback('Ещё', 'random_wish')
       ],
       [
-        Markup.button.webApp('☀️ Открыть страницу', config.WEBAPP_URL)
+        Markup.button.webApp('❄️ Открыть страницу', config.WEBAPP_URL)
       ]
     ]);
 
     await ctx.reply(messageText, { parse_mode: 'Markdown', ...keyboard });
   });
 
-  // Установка кнопки меню WebApp
+  // Установка кнопки меню WebApp (в Telegraf 4 поле называется menuButton)
   async function configureMenuButton() {
     try {
       await bot.telegram.setChatMenuButton({
-        menu_button: {
+        menuButton: {
           type: 'web_app',
-          text: '☀️ Доброе утро',
+          text: '❄️ Доброе утро',
           web_app: {
             url: config.WEBAPP_URL
           }

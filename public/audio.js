@@ -1,8 +1,7 @@
-// Процедурный генератор утренней атмосферы на Web Audio API
-// Включается поверх основной музыки в стиле Oneheart (сад, колокольчики, роса, винил)
+// Зимние фоновые звуки на Web Audio API (камин, ветер за окном, колокольчики, винил)
 // Внимание: строго запрещены длинные тире (em-dash / en-dash).
 
-class MorningAudioEngine {
+class WinterAudioEngine {
   constructor() {
     this.ctx = null;
     this.isPlaying = false;
@@ -58,15 +57,6 @@ class MorningAudioEngine {
     this.currentPreset = null;
   }
 
-  togglePreset(presetName) {
-    if (this.isPlaying && this.currentPreset === presetName) {
-      this.stop();
-      return null;
-    }
-    const ok = this.play(presetName);
-    return ok ? this.currentPreset : null;
-  }
-
   play(presetName) {
     if (!presetName || presetName === 'off') {
       this.stop();
@@ -80,19 +70,17 @@ class MorningAudioEngine {
     this.isPlaying = true;
 
     switch (presetName) {
-      case 'breeze':
-      case 'birds':
-        this.playMorningGarden(presetName);
+      case 'fireplace':
+        this.playFireplace();
+        break;
+      case 'snowwind':
+        this.playSnowWind();
         break;
       case 'chimes':
-        this.playDewChimes();
-        break;
-      case 'dew':
-        this.playMorningDew();
+        this.playWinterChimes();
         break;
       case 'vinyl':
-      case 'tape':
-        this.playWarmTapePad();
+        this.playCozyVinyl();
         break;
       default:
         this.stop();
@@ -118,215 +106,189 @@ class MorningAudioEngine {
     return buffer;
   }
 
-  // Пресет 1: Утренний сад (тёплый ветерок в лепестках + пение птиц)
-  playMorningGarden(tag) {
-    const breezeBuffer = this.createPinkNoiseBuffer(5);
-    const breeze = this.ctx.createBufferSource();
-    breeze.buffer = breezeBuffer;
-    breeze.loop = true;
+  // Пресет 1: Тёплый камин (низкое пламя + потрескивание поленьев)
+  playFireplace() {
+    const flameBuffer = this.createPinkNoiseBuffer(5);
+    const flame = this.ctx.createBufferSource();
+    flame.buffer = flameBuffer;
+    flame.loop = true;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(240, this.ctx.currentTime);
+
+    const flameGain = this.ctx.createGain();
+    flameGain.gain.setValueAtTime(0.45, this.ctx.currentTime);
+
+    flame.connect(lp);
+    lp.connect(flameGain);
+    flameGain.connect(this.masterGain);
+    flame.start();
+
+    this.activeNodes.push(flame, lp, flameGain);
+
+    const crackle = () => {
+      if (!this.isPlaying || this.currentPreset !== 'fireplace') return;
+      const now = this.ctx.currentTime;
+      const len = Math.floor(this.ctx.sampleRate * 0.045);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const env = Math.pow(1 - i / len, 3.2);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1400 + Math.random() * 2600, now);
+      bp.Q.setValueAtTime(2.5, now);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.08 + Math.random() * 0.14, now);
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+    };
+
+    const scheduleCrackle = () => {
+      if (!this.isPlaying || this.currentPreset !== 'fireplace') return;
+      crackle();
+      if (Math.random() > 0.55) {
+        const t2 = setTimeout(crackle, 40 + Math.random() * 90);
+        this.timers.push(t2);
+      }
+      const next = setTimeout(scheduleCrackle, 190 + Math.random() * 520);
+      this.timers.push(next);
+    };
+    scheduleCrackle();
+  }
+
+  // Пресет 2: Тихий зимний ветер за окном
+  playSnowWind() {
+    const windBuffer = this.createPinkNoiseBuffer(6);
+    const wind = this.ctx.createBufferSource();
+    wind.buffer = windBuffer;
+    wind.loop = true;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(420, this.ctx.currentTime);
-    filter.Q.setValueAtTime(0.7, this.ctx.currentTime);
+    filter.frequency.setValueAtTime(340, this.ctx.currentTime);
+    filter.Q.setValueAtTime(1.4, this.ctx.currentTime);
 
     const lfo = this.ctx.createOscillator();
     const lfoGain = this.ctx.createGain();
-    lfo.frequency.setValueAtTime(0.11, this.ctx.currentTime);
-    lfoGain.gain.setValueAtTime(140, this.ctx.currentTime);
+    lfo.frequency.setValueAtTime(0.09, this.ctx.currentTime);
+    lfoGain.gain.setValueAtTime(150, this.ctx.currentTime);
     lfo.connect(lfoGain);
     lfoGain.connect(filter.frequency);
     lfo.start();
 
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.26, this.ctx.currentTime);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.26, this.ctx.currentTime);
 
-    breeze.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.masterGain);
-    breeze.start();
+    wind.connect(filter);
+    filter.connect(g);
+    g.connect(this.masterGain);
+    wind.start();
 
-    this.activeNodes.push(breeze, filter, lfo, lfoGain, gain);
-
-    const singNote = (delay, fStart, fEnd, dur) => {
-      if (!this.isPlaying || this.currentPreset !== tag) return;
-      const t = this.ctx.currentTime + delay;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(fStart, t);
-      osc.frequency.exponentialRampToValueAtTime(fEnd, t + dur);
-
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.052, t + dur * 0.25);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-
-      osc.connect(g);
-      g.connect(this.masterGain);
-      osc.start(t);
-      osc.stop(t + dur + 0.02);
-    };
-
-    const birdPhrase = () => {
-      if (!this.isPlaying || this.currentPreset !== tag) return;
-      const base = 2100 + Math.random() * 900;
-      const count = 2 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < count; i++) {
-        const d = i * (0.13 + Math.random() * 0.06);
-        const up = Math.random() > 0.35;
-        singNote(d, base, up ? base * 1.28 : base * 0.84, 0.11);
-      }
-    };
-
-    const t1 = setTimeout(birdPhrase, 600);
-    const iv = setInterval(() => {
-      if (Math.random() > 0.28) birdPhrase();
-    }, 3200);
-    this.timers.push(t1, iv);
+    this.activeNodes.push(wind, filter, lfo, lfoGain, g);
   }
 
-  // Пресет 2: Солнечные колокольчики
-  playDewChimes() {
+  // Пресет 3: Мягкие зимние колокольчики (челеста)
+  playWinterChimes() {
     const padOsc = this.ctx.createOscillator();
     const padGain = this.ctx.createGain();
     padOsc.type = 'sine';
-    padOsc.frequency.setValueAtTime(216, this.ctx.currentTime);
-    padGain.gain.setValueAtTime(0.045, this.ctx.currentTime);
+    padOsc.frequency.setValueAtTime(146.83, this.ctx.currentTime);
+    padGain.gain.setValueAtTime(0.04, this.ctx.currentTime);
     padOsc.connect(padGain);
     padGain.connect(this.masterGain);
     padOsc.start();
     this.activeNodes.push(padOsc, padGain);
 
-    const scale = [528, 594, 660, 792, 880, 1056];
+    // Пентатоника D major для тёплого рождественского звучания
+    const scale = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66];
     const strike = () => {
       if (!this.isPlaying || this.currentPreset !== 'chimes') return;
       const now = this.ctx.currentTime;
       const root = scale[Math.floor(Math.random() * scale.length)];
 
-      [1, 2.01].forEach((mult, idx) => {
+      [1, 2.0].forEach((mult, idx) => {
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(root * mult, now);
 
-        const amp = (0.072 / (idx + 1)) * (0.75 + Math.random() * 0.35);
+        const amp = (0.068 / (idx + 1)) * (0.75 + Math.random() * 0.3);
         g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(amp, now + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 3.8);
+        g.gain.linearRampToValueAtTime(amp, now + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 3.4);
 
         osc.connect(g);
         g.connect(this.masterGain);
         osc.start(now);
-        osc.stop(now + 3.9);
+        osc.stop(now + 3.5);
       });
     };
 
     strike();
     const iv = setInterval(() => {
       strike();
-      if (Math.random() > 0.55) {
-        const t2 = setTimeout(strike, 420);
+      if (Math.random() > 0.5) {
+        const t2 = setTimeout(strike, 380);
         this.timers.push(t2);
       }
-    }, 3100);
+    }, 2900);
     this.timers.push(iv);
   }
 
-  // Пресет 3: Шёпот утренней росы
-  playMorningDew() {
-    const mistBuffer = this.createPinkNoiseBuffer(5);
-    const mist = this.ctx.createBufferSource();
-    mist.buffer = mistBuffer;
-    mist.loop = true;
-
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(780, this.ctx.currentTime);
-
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.24, this.ctx.currentTime);
-
-    mist.connect(lp);
-    lp.connect(g);
-    g.connect(this.masterGain);
-    mist.start();
-    this.activeNodes.push(mist, lp, g);
-
-    const drop = () => {
-      if (!this.isPlaying || this.currentPreset !== 'dew') return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const dg = this.ctx.createGain();
-      osc.type = 'sine';
-      const f0 = 900 + Math.random() * 650;
-      osc.frequency.setValueAtTime(f0, now);
-      osc.frequency.exponentialRampToValueAtTime(340, now + 0.075);
-
-      dg.gain.setValueAtTime(0.04, now);
-      dg.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-
-      osc.connect(dg);
-      dg.connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.09);
-    };
-
-    const iv = setInterval(() => {
-      drop();
-      if (Math.random() > 0.5) {
-        const t = setTimeout(drop, 110);
-        this.timers.push(t);
-      }
-    }, 520);
-    this.timers.push(iv);
-  }
-
-  // Пресет 4: Тёплый виниловый эмбиент-пэд в духе Oneheart
-  playWarmTapePad() {
-    const chord = [130.81, 164.81, 196.0, 246.94, 293.66];
-    chord.forEach((freq, idx) => {
-      const osc = this.ctx.createOscillator();
-      const filter = this.ctx.createBiquadFilter();
-      const g = this.ctx.createGain();
-
-      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-      osc.detune.setValueAtTime((idx - 2) * 4.5, this.ctx.currentTime);
-
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(480, this.ctx.currentTime);
-
-      const amp = 0.052 / (1 + idx * 0.28);
-      g.gain.setValueAtTime(amp, this.ctx.currentTime);
-
-      osc.connect(filter);
-      filter.connect(g);
-      g.connect(this.masterGain);
-      osc.start();
-
-      this.activeNodes.push(osc, filter, g);
-    });
-
+  // Пресет 4: Тёплый винил
+  playCozyVinyl() {
     const tapeBuffer = this.createPinkNoiseBuffer(4);
     const tape = this.ctx.createBufferSource();
     tape.buffer = tapeBuffer;
     tape.loop = true;
 
-    const hp = this.ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.setValueAtTime(1400, this.ctx.currentTime);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1850, this.ctx.currentTime);
+    bp.Q.setValueAtTime(0.6, this.ctx.currentTime);
 
     const tg = this.ctx.createGain();
-    tg.gain.setValueAtTime(0.05, this.ctx.currentTime);
+    tg.gain.setValueAtTime(0.08, this.ctx.currentTime);
 
-    tape.connect(hp);
-    hp.connect(tg);
+    tape.connect(bp);
+    bp.connect(tg);
     tg.connect(this.masterGain);
     tape.start();
 
-    this.activeNodes.push(tape, hp, tg);
+    this.activeNodes.push(tape, bp, tg);
+
+    const tick = () => {
+      if (!this.isPlaying || this.currentPreset !== 'vinyl') return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(2200 + Math.random() * 1400, now);
+      g.gain.setValueAtTime(0.025, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.012);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.015);
+    };
+
+    const iv = setInterval(() => {
+      if (Math.random() > 0.4) tick();
+    }, 240);
+    this.timers.push(iv);
   }
 }
 
-window.MorningAudio = new MorningAudioEngine();
+window.MorningAudio = new WinterAudioEngine();
